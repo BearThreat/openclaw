@@ -28,15 +28,7 @@ const DEFAULT_CLAUDE_ARGS = [
   "--permission-mode",
   "bypassPermissions",
 ];
-const DEFAULT_CODEX_ARGS = [
-  "exec",
-  "--json",
-  "--color",
-  "never",
-  "--sandbox",
-  "read-only",
-  "--skip-git-repo-check",
-];
+const DEFAULT_CODEX_ARGS = ["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check"];
 const DEFAULT_CLEAR_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY_OLD"];
 
 function randomImageProbeCode(len = 6): string {

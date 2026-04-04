@@ -9,21 +9,11 @@ export function buildOpenAICodexCliBackend(): CliBackendPlugin {
     id: "codex-cli",
     config: {
       command: "codex",
-      args: [
-        "exec",
-        "--json",
-        "--color",
-        "never",
-        "--sandbox",
-        "workspace-write",
-        "--skip-git-repo-check",
-      ],
+      args: ["exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check"],
       resumeArgs: [
         "exec",
         "resume",
         "{sessionId}",
-        "--color",
-        "never",
         "--sandbox",
         "workspace-write",
         "--skip-git-repo-check",
