@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCliJsonl } from "./cli-output.js";
+import { parseCliJsonl, parseCliOutput } from "./cli-output.js";
 
 describe("parseCliJsonl", () => {
   it("parses Claude stream-json result events", () => {
@@ -70,6 +70,70 @@ describe("parseCliJsonl", () => {
         cacheWrite: undefined,
         total: undefined,
       },
+    });
+  });
+});
+
+describe("parseCliOutput", () => {
+  it("parses structured Codex JSONL even when the backend is configured for text mode", () => {
+    const result = parseCliOutput({
+      raw: [
+        JSON.stringify({ type: "thread.started", thread_id: "thread-123" }),
+        JSON.stringify({
+          type: "item.completed",
+          item: {
+            type: "agent_message",
+            text: "create an aggressive executable agent action plan",
+          },
+        }),
+        JSON.stringify({
+          type: "turn.completed",
+          usage: { input_tokens: 10, output_tokens: 5 },
+        }),
+      ].join("\n"),
+      backend: {
+        command: "codex",
+        output: "text",
+        sessionIdFields: ["thread_id"],
+      },
+      providerId: "codex-cli",
+      outputMode: "text",
+      fallbackSessionId: "fallback-thread",
+    });
+
+    expect(result).toEqual({
+      text: "create an aggressive executable agent action plan",
+      sessionId: "thread-123",
+      usage: {
+        input: 10,
+        output: 5,
+        cacheRead: undefined,
+        cacheWrite: undefined,
+        total: undefined,
+      },
+    });
+  });
+
+  it("suppresses raw structured JSONL when it has no user-facing message text", () => {
+    const result = parseCliOutput({
+      raw: [
+        JSON.stringify({ type: "thread.started", thread_id: "thread-456" }),
+        JSON.stringify({ type: "turn.started" }),
+        JSON.stringify({ type: "turn.completed", usage: { input_tokens: 1, output_tokens: 2 } }),
+      ].join("\n"),
+      backend: {
+        command: "codex",
+        output: "text",
+        sessionIdFields: ["thread_id"],
+      },
+      providerId: "codex-cli",
+      outputMode: "text",
+      fallbackSessionId: "fallback-thread",
+    });
+
+    expect(result).toEqual({
+      text: "",
+      sessionId: "thread-456",
     });
   });
 });

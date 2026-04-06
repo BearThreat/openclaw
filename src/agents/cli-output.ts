@@ -16,6 +16,70 @@ export type CliOutput = {
   usage?: CliUsage;
 };
 
+function detectStructuredJsonlSessionId(
+  raw: string,
+  backend: CliBackendConfig,
+): string | undefined {
+  const lines = raw
+    .split(/\r?\n/g)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  for (const line of lines) {
+    try {
+      const parsed = JSON.parse(line);
+      if (isRecord(parsed)) {
+        const sessionId = pickCliSessionId(parsed, backend);
+        if (sessionId) {
+          return sessionId;
+        }
+        if (typeof parsed.thread_id === "string" && parsed.thread_id.trim()) {
+          return parsed.thread_id.trim();
+        }
+      }
+    } catch {
+      // Ignore non-JSON lines while probing for a structured session id.
+    }
+  }
+  return undefined;
+}
+
+function looksLikeStructuredJsonlEventStream(raw: string): boolean {
+  const lines = raw
+    .split(/\r?\n/g)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) {
+    return false;
+  }
+  let parsedCount = 0;
+  for (const line of lines) {
+    try {
+      const parsed = JSON.parse(line);
+      if (!isRecord(parsed)) {
+        continue;
+      }
+      parsedCount += 1;
+      const type = typeof parsed.type === "string" ? parsed.type : "";
+      const item = isRecord(parsed.item) ? parsed.item : null;
+      const itemType = typeof item?.type === "string" ? item.type : "";
+      if (
+        type === "thread.started" ||
+        type === "turn.started" ||
+        type === "turn.completed" ||
+        type === "item.started" ||
+        type === "item.completed" ||
+        itemType === "command_execution" ||
+        itemType === "agent_message"
+      ) {
+        return true;
+      }
+    } catch {
+      // Ignore non-JSON lines.
+    }
+  }
+  return parsedCount > 0;
+}
+
 function toCliUsage(raw: Record<string, unknown>): CliUsage | undefined {
   const pick = (key: string) =>
     typeof raw[key] === "number" && raw[key] > 0 ? raw[key] : undefined;
@@ -196,15 +260,37 @@ export function parseCliOutput(params: {
 }): CliOutput {
   const outputMode = params.outputMode ?? "text";
   if (outputMode === "text") {
+    if (looksLikeStructuredJsonlEventStream(params.raw)) {
+      const parsed = parseCliJsonl(params.raw, params.backend, params.providerId);
+      if (parsed) {
+        return parsed;
+      }
+      return {
+        text: "",
+        sessionId:
+          detectStructuredJsonlSessionId(params.raw, params.backend) ?? params.fallbackSessionId,
+      };
+    }
     return { text: params.raw.trim(), sessionId: params.fallbackSessionId };
   }
   if (outputMode === "jsonl") {
-    return (
-      parseCliJsonl(params.raw, params.backend, params.providerId) ?? {
-        text: params.raw.trim(),
-        sessionId: params.fallbackSessionId,
-      }
-    );
+    const parsed = parseCliJsonl(params.raw, params.backend, params.providerId);
+    if (parsed) {
+      return parsed;
+    }
+    // Do not leak raw structured event streams (for example Codex JSONL events)
+    // to external chat surfaces when parsing produced no human-facing text.
+    if (looksLikeStructuredJsonlEventStream(params.raw)) {
+      return {
+        text: "",
+        sessionId:
+          detectStructuredJsonlSessionId(params.raw, params.backend) ?? params.fallbackSessionId,
+      };
+    }
+    return {
+      text: params.raw.trim(),
+      sessionId: params.fallbackSessionId,
+    };
   }
   return (
     parseCliJson(params.raw, params.backend) ?? {
