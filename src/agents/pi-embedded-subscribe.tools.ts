@@ -4,6 +4,7 @@ import { splitMediaFromOutput } from "../media/parse.js";
 import { truncateUtf16Safe } from "../utils.js";
 import { collectTextContentBlocks } from "./content-blocks.js";
 import { type MessagingToolSend } from "./pi-embedded-messaging.js";
+import { looksLikeStructuredJsonlEventStream } from "./structured-jsonl.js";
 import { normalizeToolName } from "./tool-policy.js";
 
 const TOOL_RESULT_MAX_CHARS = 8000;
@@ -127,7 +128,14 @@ export function extractToolResultText(result: unknown): string | undefined {
   if (texts.length === 0) {
     return undefined;
   }
-  return texts.join("\n");
+  const joined = texts.join("\n");
+  // Some CLI-backed tools surface raw structured event streams in tool text blocks
+  // when the upstream backend did not resolve a human-facing summary. Keep those
+  // out of external chat surfaces instead of forwarding JSONL noise verbatim.
+  if (looksLikeStructuredJsonlEventStream(joined)) {
+    return undefined;
+  }
+  return joined;
 }
 
 // Core tool names that are allowed to emit local MEDIA: paths.

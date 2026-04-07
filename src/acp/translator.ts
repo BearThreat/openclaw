@@ -27,6 +27,7 @@ import type {
   ToolKind,
 } from "@agentclientprotocol/sdk";
 import { PROTOCOL_VERSION } from "@agentclientprotocol/sdk";
+import { looksLikeStructuredJsonlEventStream } from "../agents/structured-jsonl.js";
 import { listThinkingLevels } from "../auto-reply/thinking.js";
 import type { GatewayClient } from "../gateway/client.js";
 import type { EventFrame } from "../gateway/protocol/index.js";
@@ -997,6 +998,9 @@ export class AcpGatewayAgent implements Agent {
       .map((block) => block.text ?? "")
       .join("\n")
       .trimEnd();
+    if (fullText && looksLikeStructuredJsonlEventStream(fullText)) {
+      return;
+    }
     const sentSoFar = pending.sentTextLength ?? 0;
     if (!fullText || fullText.length <= sentSoFar) {
       return;

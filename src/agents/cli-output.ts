@@ -1,6 +1,10 @@
 import type { CliBackendConfig } from "../config/types.js";
 import { isClaudeCliProvider } from "../plugin-sdk/anthropic-cli.js";
 import { isRecord } from "../utils.js";
+import {
+  detectStructuredJsonlSessionId,
+  looksLikeStructuredJsonlEventStream,
+} from "./structured-jsonl.js";
 
 type CliUsage = {
   input?: number;
@@ -15,70 +19,6 @@ export type CliOutput = {
   sessionId?: string;
   usage?: CliUsage;
 };
-
-function detectStructuredJsonlSessionId(
-  raw: string,
-  backend: CliBackendConfig,
-): string | undefined {
-  const lines = raw
-    .split(/\r?\n/g)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  for (const line of lines) {
-    try {
-      const parsed = JSON.parse(line);
-      if (isRecord(parsed)) {
-        const sessionId = pickCliSessionId(parsed, backend);
-        if (sessionId) {
-          return sessionId;
-        }
-        if (typeof parsed.thread_id === "string" && parsed.thread_id.trim()) {
-          return parsed.thread_id.trim();
-        }
-      }
-    } catch {
-      // Ignore non-JSON lines while probing for a structured session id.
-    }
-  }
-  return undefined;
-}
-
-function looksLikeStructuredJsonlEventStream(raw: string): boolean {
-  const lines = raw
-    .split(/\r?\n/g)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  if (lines.length === 0) {
-    return false;
-  }
-  let parsedCount = 0;
-  for (const line of lines) {
-    try {
-      const parsed = JSON.parse(line);
-      if (!isRecord(parsed)) {
-        continue;
-      }
-      parsedCount += 1;
-      const type = typeof parsed.type === "string" ? parsed.type : "";
-      const item = isRecord(parsed.item) ? parsed.item : null;
-      const itemType = typeof item?.type === "string" ? item.type : "";
-      if (
-        type === "thread.started" ||
-        type === "turn.started" ||
-        type === "turn.completed" ||
-        type === "item.started" ||
-        type === "item.completed" ||
-        itemType === "command_execution" ||
-        itemType === "agent_message"
-      ) {
-        return true;
-      }
-    } catch {
-      // Ignore non-JSON lines.
-    }
-  }
-  return parsedCount > 0;
-}
 
 function toCliUsage(raw: Record<string, unknown>): CliUsage | undefined {
   const pick = (key: string) =>
@@ -268,7 +208,8 @@ export function parseCliOutput(params: {
       return {
         text: "",
         sessionId:
-          detectStructuredJsonlSessionId(params.raw, params.backend) ?? params.fallbackSessionId,
+          detectStructuredJsonlSessionId(params.raw, params.backend.sessionIdFields) ??
+          params.fallbackSessionId,
       };
     }
     return { text: params.raw.trim(), sessionId: params.fallbackSessionId };
@@ -284,7 +225,8 @@ export function parseCliOutput(params: {
       return {
         text: "",
         sessionId:
-          detectStructuredJsonlSessionId(params.raw, params.backend) ?? params.fallbackSessionId,
+          detectStructuredJsonlSessionId(params.raw, params.backend.sessionIdFields) ??
+          params.fallbackSessionId,
       };
     }
     return {

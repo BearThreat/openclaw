@@ -33,6 +33,25 @@ describe("gateway startup log", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("openclaw security audit"));
   });
 
+  it("logs runtime version metadata before the ready line", () => {
+    const info = vi.fn();
+    const warn = vi.fn();
+
+    logGatewayStartup({
+      cfg: {},
+      bindHost: "127.0.0.1",
+      pluginCount: 0,
+      port: 18789,
+      log: { info, warn },
+      isNixMode: false,
+    });
+
+    const runtimeMessage = info.mock.calls.find(
+      (call) => typeof call[0] === "string" && call[0].startsWith("runtime: OpenClaw "),
+    );
+    expect(runtimeMessage).toBeDefined();
+  });
+
   it("does not warn when dangerous config flags are disabled", () => {
     const info = vi.fn();
     const warn = vi.fn();
